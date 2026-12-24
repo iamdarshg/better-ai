@@ -8,11 +8,11 @@
 [![Build Status](https://img.shields.io/github/actions/workflow/status/iamdarshg/better-ai/training_test.yml)](https://github.com/iamdarshg/better-ai/actions)
 
 
-Production-grade RLHF training system for coding models. Built on DeepSeek architecture with Mixture of Experts, advanced reasoning mechanisms, and multi-stage reinforcement learning.
+Experimental RLHF training system for coding models; not validated for production-scale training. Built on DeepSeek architecture with Mixture of Experts, advanced reasoning mechanisms, and multi-stage reinforcement learning.
 
 ## What Makes It Different
 
-Better AI combines proven techniques into a cohesive training pipeline:
+Better AI combines established techniques in an experimental training pipeline:
 
 - **Striped Attention** — Optimized long-context processing for edge and distributed systems
 - **GRPO with KV-Cache Reuse** — Memory-optimized policy gradient training
@@ -129,7 +129,7 @@ DeepSeekMoEModel
 
 ## Key Features
 
-### Implemented & Tested
+### Implemented and experimental components
 
 - **CurriculumMCTSTrainer** — Combines cosine curriculum with Monte Carlo Tree Search for CoT data generation
 - **ARPO** — Agentic Reinforced Policy Optimization with entropy-based adaptive rollouts
@@ -161,6 +161,8 @@ ModelConfig(
 ```
 
 ## Testing
+
+The [Training Pipeline Test](https://github.com/iamdarshg/better-ai/actions/runs/25420975469) run on main commit `a83ca1e` succeeded. That workflow exercises selected low-resource and isolated high-resource tests plus a CPU Docker import; its step named `Run All Unit Tests` is a placeholder (`exit 0`). This is not evidence that the full unit suite, production-scale GPU training, or the stated hardware-specific performance figures have been validated.
 
 ```bash
 # All tests
