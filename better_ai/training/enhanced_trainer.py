@@ -42,7 +42,6 @@ from ..monitoring import (
     HTMLDashboard,
     LogLevel,
     ObservabilityAdapter,
-    collect_gpu_stats,
 )
 
 logger = logging.getLogger(__name__)
@@ -608,7 +607,7 @@ class EnhancedMoETrainer:
                     "train/step_time_sec": float(step_time),
                     "train/epoch": float(self.current_epoch),
                 }
-                metrics_payload.update(collect_gpu_stats())
+                metrics_payload.update(self.observability.collect_gpu_stats())
                 self.observability.log_metrics(metrics_payload, step=self.global_step)
 
                 # Pruning

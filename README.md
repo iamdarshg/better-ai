@@ -181,7 +181,7 @@ training_config.wandb_entity = "my-team"
 training_config.wandb_mode = "offline"
 ```
 
-When enabled, trainer lifecycle hooks emit run start/finish and step-level metrics including loss, LR, grad norm, tokens/sec, step time, and GPU stats.
+When enabled, trainer lifecycle hooks emit run start/finish and step-level metrics including loss, LR, grad norm, tokens/sec, step time, and GPU stats. GPU memory is measured each step; GPU utilization is sampled once initially and then no more than once per 60 seconds, using the cached sample between probes. Failed probes are cached too. GPU telemetry is not collected when observability is disabled.
 
 ## Testing
 

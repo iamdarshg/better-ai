@@ -90,6 +90,37 @@ class ObservabilityConfig:
     wandb_mode: str = "online"
 
 
+class _GpuUtilizationSampler:
+    """Cache the expensive subprocess result for one observability run."""
+
+    _interval_sec = 60.0
+
+    def __init__(self):
+        self._next_sample_at: Optional[float] = None
+        self._utilization = 0.0
+
+    def sample(self) -> float:
+        if self._next_sample_at is not None and time.monotonic() < self._next_sample_at:
+            return self._utilization
+
+        # Best-effort utilization; cache failures too so a missing or slow
+        # nvidia-smi cannot spawn or block again on the next training step.
+        self._utilization = 0.0
+        try:
+            output = subprocess.check_output(
+                ["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
+                text=True,
+                timeout=1.0,
+            )
+            self._utilization = float(output.strip().splitlines()[0])
+        except Exception:
+            pass
+        finally:
+            self._next_sample_at = time.monotonic() + self._interval_sec
+
+        return self._utilization
+
+
 class ObservabilityAdapter:
     """Fault-tolerant wrapper around a concrete observability backend."""
 
@@ -97,6 +128,7 @@ class ObservabilityAdapter:
         self.config = config
         self.enabled = False
         self.backend: BaseObservabilityBackend = NoOpObservabilityBackend()
+        self._gpu_utilization_sampler = _GpuUtilizationSampler()
 
         backend = (config.backend or "none").lower()
         if backend == "wandb":
@@ -130,6 +162,7 @@ class ObservabilityAdapter:
         )
 
     def start_run(self, config: Optional[Dict[str, Any]] = None) -> None:
+        self._gpu_utilization_sampler = _GpuUtilizationSampler()
         try:
             self.backend.start_run(self.config.run_name, config=config)
         except Exception:
@@ -140,6 +173,12 @@ class ObservabilityAdapter:
             self.backend.log_metrics(metrics, step=step)
         except Exception:
             pass
+
+    def collect_gpu_stats(self) -> Dict[str, float]:
+        """Return fresh memory metrics and cached utilization when enabled."""
+        if not self.enabled:
+            return {}
+        return collect_gpu_stats(utilization_sampler=self._gpu_utilization_sampler)
 
     def log_artifact(self, path: str, name: Optional[str] = None) -> None:
         try:
@@ -154,8 +193,10 @@ class ObservabilityAdapter:
             pass
 
 
-def collect_gpu_stats() -> Dict[str, float]:
-    """Collect GPU stats with graceful fallback if telemetry is unavailable."""
+def collect_gpu_stats(
+    *, utilization_sampler: Optional[_GpuUtilizationSampler] = None,
+) -> Dict[str, float]:
+    """Collect GPU stats, optionally reusing a run's utilization sampler."""
     stats: Dict[str, float] = {
         "gpu/memory_allocated_gb": 0.0,
         "gpu/memory_reserved_gb": 0.0,
@@ -171,16 +212,10 @@ def collect_gpu_stats() -> Dict[str, float]:
     except Exception:
         pass
 
-    # Best-effort utilization via nvidia-smi
-    try:
-        output = subprocess.check_output(
-            ["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
-            text=True,
-            timeout=1.0,
-        )
-        first_line = output.strip().splitlines()[0]
-        stats["gpu/utilization_pct"] = float(first_line)
-    except Exception:
-        pass
+    # Direct callers retain a one-shot sample; the trainer supplies its
+    # per-run sampler to keep subprocess launches out of most steps.
+    if utilization_sampler is None:
+        utilization_sampler = _GpuUtilizationSampler()
+    stats["gpu/utilization_pct"] = utilization_sampler.sample()
 
     return stats
